@@ -1,0 +1,7 @@
+services:
+  web:
+    build: .
+    image: research-it-web:v1
+    ports:
+      - "127.0.0.1:8081:80"
+    restart: unless-stopped
