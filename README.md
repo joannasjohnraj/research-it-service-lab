@@ -37,3 +37,16 @@ Stop and remove the Compose container and network:
 ```powershell
 docker compose down
 ```
+
+## Health check and troubleshooting
+
+Docker checks the web page inside the container every 15 seconds.
+Three consecutive failures mark the container unhealthy.
+
+Experiment:
+- Changed the health-check URL to a nonexistent page.
+- Docker reported unhealthy, although the homepage still worked.
+- Restored the correct URL and verified the status returned to healthy.
+
+Lesson: An unhealthy status requires investigation. The health-check
+configuration itself can be incorrect.
