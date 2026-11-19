@@ -5,10 +5,14 @@ services:
     ports:
       - "127.0.0.1:8081:80"
     restart: unless-stopped
-
+    volumes:
+      - request-data:/usr/share/nginx/html/requests
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://localhost/"]
       interval: 15s
       timeout: 5s
       retries: 3
       start_period: 10s
+
+volumes:
+  request-data:

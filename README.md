@@ -50,3 +50,16 @@ Experiment:
 
 Lesson: An unhealthy status requires investigation. The health-check
 configuration itself can be incorrect.
+
+## Persistent storage and recovery
+
+Mounted a Docker named volume at /usr/share/nginx/html/requests.
+
+Verified that:
+- The sample request file survived container removal and recreation.
+- The file could be backed up to the host.
+- A deleted file could be restored from that backup.
+
+This is a file-level recovery exercise using sample data.
+The backup is stored on the same laptop, so it does not protect
+against loss of the laptop.
