@@ -63,3 +63,34 @@ Verified that:
 This is a file-level recovery exercise using sample data.
 The backup is stored on the same laptop, so it does not protect
 against loss of the laptop.
+
+## Kubernetes deployment
+
+Runs on a single-node Docker Desktop Kubernetes cluster.
+
+Includes:
+- Deployment with one Nginx replica
+- Service for internal networking
+- ConfigMap containing the custom homepage
+- HTTP readiness and liveness probes
+- CPU and memory requests and limits
+
+Deploy:
+```powershell
+kubectl apply -f k8s/content.yaml
+kubectl apply -f k8s/web.yaml
+kubectl rollout status deployment/research-web --timeout=180s
+kubectl port-forward service/research-web 8082:80
+```
+
+Open http://localhost:8082.
+
+Recovery test:
+Deleted the application Pod and verified that the Deployment
+created a replacement which reached 1/1 Running.
+Restarted port-forward and verified the custom page remained available.
+
+Limitations:
+This single-node lab does not demonstrate recovery from node failure
+or production high availability. Persistent storage and file recovery
+have so far been tested in Docker Compose, not Kubernetes.

@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: research-web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: research-web
+  template:
+    metadata:
+      labels:
+        app: research-web
+    spec:
+      containers:
+        - name: web
+          image: nginx:stable
+          volumeMounts:
+            - name: page-content
+              mountPath: /usr/share/nginx/html/index.html
+              subPath: index.html
+              readOnly: true
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "128Mi"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 10
+      volumes:
+        - name: page-content
+          configMap:
+            name: research-web-content
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: research-web
+spec:
+  selector:
+    app: research-web
+  ports:
+    - port: 80
+      targetPort: 80
