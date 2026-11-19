@@ -94,3 +94,19 @@ Limitations:
 This single-node lab does not demonstrate recovery from node failure
 or production high availability. Persistent storage and file recovery
 have so far been tested in Docker Compose, not Kubernetes.
+
+## Kubernetes persistent storage and recovery
+
+Created a 1 GiB PersistentVolumeClaim and mounted it in the web Pod.
+
+Verified:
+- The claim reached Bound status.
+- Sample request data survived Pod deletion and replacement.
+- Copied the stored file to a local backup.
+- Deleted the file and confirmed the URL returned 404.
+- Restored the backup and confirmed both requests returned.
+
+Limitations:
+This is a file-level backup exercise using static sample data.
+The backup and cluster are on the same laptop.
+It does not demonstrate database backup or recovery from laptop failure.

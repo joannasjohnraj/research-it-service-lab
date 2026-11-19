@@ -20,6 +20,8 @@ spec:
               mountPath: /usr/share/nginx/html/index.html
               subPath: index.html
               readOnly: true
+            - name: request-data
+              mountPath: /usr/share/nginx/html/requests
           ports:
             - containerPort: 80
           resources:
@@ -45,6 +47,9 @@ spec:
         - name: page-content
           configMap:
             name: research-web-content
+        - name: request-data
+          persistentVolumeClaim:
+            claimName: research-request-data
 ---
 apiVersion: v1
 kind: Service
