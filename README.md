@@ -110,3 +110,14 @@ Limitations:
 This is a file-level backup exercise using static sample data.
 The backup and cluster are on the same laptop.
 It does not demonstrate database backup or recovery from laptop failure.
+
+## Failed deployment and rollback
+
+Tested an update using the nonexistent image nginx:lab-invalid-tag.
+
+- The new Pod entered ImagePullBackOff.
+- Inspected Pod events and confirmed the image tag was not found.
+- The previous healthy Pod remained running.
+- Used kubectl rollout undo to restore the previous deployment.
+- Verified rollout success and one ready Pod.
+- Reapplied the saved YAML to confirm configuration alignment.
