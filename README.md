@@ -121,3 +121,19 @@ Tested an update using the nonexistent image nginx:lab-invalid-tag.
 - Used kubectl rollout undo to restore the previous deployment.
 - Verified rollout success and one ready Pod.
 - Reapplied the saved YAML to confirm configuration alignment.
+
+## Deployment evidence
+
+Single-node local Kubernetes cluster with a ready application
+and a bound persistent storage claim.
+
+![Kubernetes cluster and storage status](docs/images/01-cluster-and-storage.png)
+
+Custom homepage accessed through Kubernetes port-forwarding.
+
+![Application homepage](docs/images/02-kubernetes-homepage.png)
+
+File recovery test: deleting the sample file returned HTTP 404.
+Restoring the local backup returned HTTP 200 with both records.
+
+![File backup and restoration test](docs/images/03-backup-and-restore.png)
