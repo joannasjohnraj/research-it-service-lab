@@ -1,18 +1,24 @@
 services:
-  web:
+  tracker:
     build: .
-    image: research-it-web:v1
+    image: research-it-tracker:v1
     ports:
-      - "127.0.0.1:8081:80"
+      - "127.0.0.1:8081:8000"
     restart: unless-stopped
+    environment:
+      DB_PATH: /data/tracker.sqlite3
     volumes:
-      - request-data:/usr/share/nginx/html/requests
+      - tracker-data:/data
     healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://localhost/"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"]
       interval: 15s
       timeout: 5s
       retries: 3
       start_period: 10s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
-  request-data:
+  tracker-data:
