@@ -4,7 +4,7 @@
 
 Operate a small fictional research IT queue and demonstrate deployment, persistent storage, diagnosis, and recovery. The Python application accepts requests; SQLite stores them; Docker packages the app; Kubernetes manages its Pod and mounted volume.
 
-## Demonstration sequence
+## Verification procedure
 
 1. Start Docker Desktop and verify the local Kubernetes node is Ready.
 2. Deploy using scripts/deploy-local.ps1 and port-forward the tracker Service on 8083.
@@ -15,7 +15,28 @@ Operate a small fictional research IT queue and demonstrate deployment, persiste
 7. Restore to a new local database with scripts/restore-copy.py and run that copy on 8090.
 8. Check both records and their statuses in the recovered application.
 
-Capture screenshots only after actual execution. Do not put real user names, credentials, or backup databases in Git.
+## Service health and logs
+
+```powershell
+kubectl --context docker-desktop get deployment,pods,service,pvc -l app=research-tracker
+kubectl --context docker-desktop logs deployment/research-tracker --tail=30
+kubectl --context docker-desktop describe pods -l app=research-tracker
+curl.exe http://localhost:8083/healthz
+curl.exe http://localhost:8083/readyz
+```
+
+The liveness endpoint checks that the HTTP application can respond. The readiness endpoint also queries the database and returns HTTP 503 when it is unavailable. A failed readiness probe removes the Pod from normal Service traffic; a failed liveness probe can cause a container restart after its configured threshold.
+
+## Persistent data verification
+
+Create a fictional request and change its status before the check:
+
+```powershell
+kubectl --context docker-desktop delete pod -l app=research-tracker
+kubectl --context docker-desktop rollout status deployment/research-tracker --timeout=180s
+```
+
+Restart port-forwarding and verify that the request and its status remain. The replacement application generates a new form token, so reload the page before submitting a form opened before replacement.
 
 ## Useful diagnosis
 
@@ -32,7 +53,7 @@ Capture screenshots only after actual execution. Do not put real user names, cre
 
 ## New application rollback exercise
 
-The tracker uses Recreate because it is a single-writer SQLite lab. A broken image update can cause downtime. Unlike the earlier Nginx RollingUpdate exercise, do not claim the previous Pod stays available.
+The tracker uses Recreate because it is a single-writer SQLite lab. A broken image update can cause downtime. With Recreate, the old Pod is terminated before the replacement becomes available, so a failed update can leave the service unavailable.
 
 Record the working image first. An invalid image with imagePullPolicy Never will fail locally with ErrImageNeverPull. Diagnose Events, reapply k8s/tracker.yaml, wait for rollout, restart forwarding, and verify records. Never delete the PVC to repair an image error.
 
@@ -41,9 +62,3 @@ Record the working image first. An invalid image with imagePullPolicy Never will
 SQLite's backup API produces a consistent snapshot while the app may be running. A raw file copy can miss concurrent updates or journals. Integrity checks prove database structure is readable, not that business data is correct: compare request titles, counts, and statuses as well.
 
 The recovery-copy drill restores to a fresh destination, making mistakes reversible and leaving the live application unchanged. A production restore would require stopping writers, preserving the existing database, verifying the backup, restoring onto the intended volume, then checking the service and its records.
-
-## Interview explanation
-
-"I built a small research IT request tracker to practise operating a stateful service. I packaged it in Docker, configured Kubernetes probes and resource limits, and used a persistent volume for SQLite. I tested Pod replacement and database backup restoration. I also diagnosed a deliberately invalid image in my earlier Nginx exercise and rolled it back. The lab is single-node and has no authentication; production use would require stronger access control, off-device backups, and a different availability design."
-
-Use this explanation only for the steps you have actually run and can reproduce. Coding assistance was used; explain which design choices you understand and which areas you are still learning.
