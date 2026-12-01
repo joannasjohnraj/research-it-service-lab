@@ -1,0 +1,9 @@
+.git
+.venv
+__pycache__
+*.pyc
+data
+backups
+docs
+k8s
+work
