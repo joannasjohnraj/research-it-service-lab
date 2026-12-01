@@ -10,11 +10,11 @@ if ($Target -eq 'compose') {
     docker compose cp "tracker:/data/backups/$name" "./backups/$name"
 } else {
     if ((kubectl config current-context).Trim() -ne 'docker-desktop') { throw 'Expected docker-desktop context.' }
-    $pod = kubectl get pods -l app=research-tracker -o jsonpath='{.items[0].metadata.name}'
+    $pod = kubectl --context docker-desktop get pods -l app=research-tracker -o jsonpath='{.items[0].metadata.name}'
     if ($LASTEXITCODE -ne 0 -or -not $pod) { throw 'Tracker Pod not found.' }
-    kubectl exec $pod -- python app.py --backup "/data/backups/$name"
+    kubectl --context docker-desktop exec $pod -- python app.py --backup "/data/backups/$name"
     if ($LASTEXITCODE -ne 0) { throw 'Database backup failed.' }
-    kubectl cp "${pod}:/data/backups/$name" "./backups/$name"
+    kubectl --context docker-desktop cp "${pod}:/data/backups/$name" "./backups/$name"
 }
 if ($LASTEXITCODE -ne 0) { throw 'Copying backup to host failed.' }
 python scripts/verify-backup.py "./backups/$name"

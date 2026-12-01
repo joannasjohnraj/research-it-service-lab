@@ -1,5 +1,7 @@
 # Research IT Service Lab
 
+[![Tracker checks](https://github.com/joannasjohnraj/research-it-service-lab/actions/workflows/checks.yml/badge.svg)](https://github.com/joannasjohnraj/research-it-service-lab/actions/workflows/checks.yml)
+
 A working IT request tracker with Docker and Kubernetes deployment, persistent SQLite storage, health probes, and database backup and recovery tools.
 
 The application handles fictional software installation, storage access, and technical support requests. The infrastructure demonstrates how to deploy a small stateful service, inspect its health, preserve its data across container or Pod replacement, and recover a database from backup.
@@ -116,13 +118,47 @@ Verified on 1 December 2026 on Windows with Docker Desktop:
 | Database snapshot and host copy | One request backed up; integrity check returned ok |
 | Isolated database restoration | Request and In progress status recovered on port 8090 |
 
-Four automated HTTP/database integration tests passed locally. Run them with:
+Five automated HTTP/database integration tests passed locally. Run them with:
 
 ```powershell
 python -m unittest discover -s tests -v
 ```
 
-The tests cover request creation, HTML escaping, status changes, filtering, validation, invalid form tokens, missing requests, database backup and restoration, and readiness failure when the database schema is unavailable.
+The tests cover request creation, HTML escaping, status changes, filtering, validation, invalid form tokens, missing requests, database backup and restoration, release identity, and readiness failure when the database schema is unavailable.
+
+The `Tracker checks` GitHub Actions workflow runs these tests, validates Compose configuration, builds the container image, and runs the same integration tests inside that image as the non-root application user. A separate Windows job runs four mocked release-safety checks without using Docker or Kubernetes. The workflow runs on pushes and pull requests to `main`. The latest remote run status is shown by the badge above and in the repository's Actions tab.
+
+## Versioned local updates
+
+The deployment script also supports build-once release tags:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\deploy-local.ps1 -Version v1.0.0
+```
+
+A versioned build requires a clean Git working tree and records the source commit and release in the image labels. If that tag already exists, the script refuses to rebuild it. Before applying a newly built release to an existing tracker deployment, it creates and verifies a database backup. The database schema and `tracker-data` claim remain unchanged.
+
+To activate an existing local release, including a previous version:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\deploy-local.ps1 -Version v1.0.0 -UseExistingImage
+```
+
+This mode imports the existing image without rebuilding it. It does not create a fresh database backup, so it can also recover an unavailable application; retain the verified backup made before the update. The selected image is rendered into a temporary copy of the Kubernetes template and applied once. Restart port-forwarding after a replacement Pod becomes ready, then inspect the reported release:
+
+```powershell
+curl.exe http://localhost:8083/version
+```
+
+The footer also shows the running release. `k8s/tracker.yaml` remains the template for the legacy `v1` image; use the script to select versioned releases. Application rollback changes the running image, not the database. It is safe only when the chosen application is compatible with the database schema. The one-replica `Recreate` strategy causes downtime during updates.
+
+The `/version` endpoint passed the local HTTP integration tests. Four isolated PowerShell checks also passed: existing release tags are not rebuilt, activation reuses the requested image, a failed backup blocks a new update, and a successful update backs up before exactly one apply. Run them with:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\test_release.ps1
+```
+
+These checks mock Docker and Kubernetes; they verify script decisions rather than a live rollout. The end-to-end Kubernetes release-switch and rollback drill is pending execution and is not included in the verified results above.
 
 ## Operations and earlier exercises
 

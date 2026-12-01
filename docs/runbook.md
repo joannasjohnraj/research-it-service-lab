@@ -55,7 +55,17 @@ Restart port-forwarding and verify that the request and its status remain. The r
 
 The tracker uses Recreate because it is a single-writer SQLite lab. A broken image update can cause downtime. With Recreate, the old Pod is terminated before the replacement becomes available, so a failed update can leave the service unavailable.
 
-Record the working image first. An invalid image with imagePullPolicy Never will fail locally with ErrImageNeverPull. Diagnose Events, reapply k8s/tracker.yaml, wait for rollout, restart forwarding, and verify records. Never delete the PVC to repair an image error.
+Record the working image and its reported `/version` before a change. Build-once tags such as `v1.0.0` and `v1.0.1` identify the selected image. The script refuses to replace an existing release tag.
+
+1. Deploy release A using `deploy-local.ps1 -Version v1.0.0`. A verified pre-update database backup is required when the tracker already exists.
+2. Verify a fictional request and its status, and record `/version`.
+3. Deploy release B using a new tag, restart port-forwarding, and verify `/version`, readiness, and unchanged request data.
+4. Activate A using `deploy-local.ps1 -Version v1.0.0 -UseExistingImage`. This must use the existing image and does not restore the database.
+5. Restart forwarding and check the reported version, request title, and status again.
+
+To investigate a failed image, inspect Pod Events. An unavailable local image with `imagePullPolicy: Never` yields `ErrImageNeverPull`. Activate the existing known-good release to recover; for versioned deployments, applying the legacy `v1` template directly would select a different image. Never delete the PVC to repair an image error.
+
+The new release-switch procedure has not yet been executed against the local cluster. Record actual results after completing it. Both releases in the drill must use the current compatible database schema; application rollback does not undo data changes or schema migrations.
 
 ## Backup decisions
 

@@ -16,6 +16,7 @@ CATEGORIES = ('Software installation', 'Storage access', 'Technical support')
 STATUSES = ('Open', 'In progress', 'Resolved')
 PRIORITIES = ('Normal', 'High')
 CSRF_TOKEN = secrets.token_urlsafe(32)
+APP_VERSION = os.environ.get('APP_VERSION', 'development')
 
 
 @contextmanager
@@ -153,7 +154,7 @@ def page(status=''):
     <section><h2>Request queue</h2><form class="filter" method="get"><label for="filter">Filter by status</label>
     <select id="filter" name="status"><option value="">All statuses</option>{options(STATUSES,status)}</select>
     <button type="submit">Filter</button></form>{cards or '<p class="empty">No requests yet. Submit a sample request to begin.</p>'}</section></div>
-    <footer>Python + SQLite &middot; Docker + Kubernetes lab &middot; <a href="/healthz">Liveness</a> / <a href="/readyz">Database readiness</a></footer>
+    <footer>Release {e(APP_VERSION)} &middot; Python + SQLite &middot; Docker + Kubernetes lab &middot; <a href="/healthz">Liveness</a> / <a href="/readyz">Database readiness</a></footer>
     </main></body></html>'''
 
 
@@ -176,6 +177,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if url.path == '/healthz':
                 self.reply(200, '{"status":"alive"}', 'application/json')
+            elif url.path == '/version':
+                self.reply(200, json.dumps({'version': APP_VERSION}), 'application/json')
             elif url.path == '/readyz':
                 with connect() as db:
                     db.execute('SELECT id FROM requests LIMIT 1').fetchone()

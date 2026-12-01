@@ -1,7 +1,7 @@
 """Integration checks against a real HTTP server and a temporary SQLite database."""
 from contextlib import closing
 import importlib.util
-import re
+import json
 import sqlite3
 import tempfile
 import threading
@@ -83,6 +83,12 @@ class TrackerTests(unittest.TestCase):
         self.assertIn('REQ-0001', self.get()[1])
         with app.connect() as db:
             self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
+
+    def test_release_identity(self):
+        status, response = self.get('/version')
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(response), {'version': app.APP_VERSION})
+        self.assertIn('Release ' + app.e(app.APP_VERSION), self.get()[1])
 
     def test_health_endpoints_and_database_failure(self):
         self.assertEqual(self.get('/healthz')[0], 200)
