@@ -29,7 +29,7 @@ The application uses Python's standard library without external packages. Reques
 
 ## Prerequisites
 
-Windows PowerShell, Docker Desktop with Linux containers, Python 3.12 or newer for host tests and backup verification, and Git. For Kubernetes, enable Docker Desktop's **kind** provisioning with one node and select the `docker-desktop` context.
+Windows PowerShell, Docker Desktop with Linux containers, Python 3.12 or newer for host tests and backup verification, and Git. For Kubernetes, enable Docker Desktop's **kind** provisioning with one node and select the `docker-desktop` context. Enable **Settings > Kubernetes > Show system containers (advanced)** so the deployment script can access the kind node.
 
 ## Run with Docker Compose
 
@@ -65,7 +65,7 @@ powershell -NoProfile -File scripts/deploy-local.ps1
 kubectl --context docker-desktop port-forward service/research-tracker 8083:80
 ```
 
-Open http://localhost:8083. Leave port-forward running. The deployment script builds the image, imports it into the single Docker Desktop kind node, applies `k8s/tracker.yaml`, and waits for readiness. It checks the context and expected node before changing the cluster. If PowerShell blocks the script, inspect the script and consult the machine's policy; the commands can also be run individually.
+Open http://localhost:8083. Leave port-forward running. The deployment script builds the image, streams the image archive into the single Docker Desktop kind node, applies `k8s/tracker.yaml`, and waits for readiness. It checks the context and expected node before changing the cluster. If PowerShell blocks the script, inspect the script and consult the machine's policy; the commands can also be run individually.
 
 The local manifest uses `imagePullPolicy: Never`: the image must first be loaded into the kind node. It is not a cloud deployment manifest. A cloud deployment would need a registry image, authentication, TLS, and an external access design.
 
@@ -144,7 +144,25 @@ The screenshots below record the **earlier static Nginx infrastructure exercises
 - [Earlier static homepage](docs/images/02-kubernetes-homepage.png)
 - [Static file deletion and restoration](docs/images/03-backup-and-restore.png)
 
-The application integration tests have passed locally. The new container build, Kubernetes rollout, and database recovery demonstration require verification on Docker Desktop before this repository is described as fully validated. Add final tracker screenshots after those checks pass.
+### Working tracker verification
+
+Verified on 1 December 2026 on the author's Windows laptop:
+
+| Check | Observed result |
+| --- | --- |
+| Docker Compose build and startup | Image built; tracker started on port 8081 |
+| Request lifecycle | Created a request and changed its status to In progress |
+| Compose container replacement | Request and status remained after recreation |
+| Kubernetes deployment | Deployment 1/1 available; Pod ready; 1 GiB PVC Bound |
+| Kubernetes Pod replacement | Research storage access request and In progress status survived |
+| Database backup | SQLite online snapshot copied to host; 1 request; integrity ok |
+| Isolated restore | Restored into a new database and opened on port 8090; request and status matched |
+
+Four automated HTTP/database integration tests also passed. Manual environment checks above were run by the author, with terminal output and application results reviewed during guided verification.
+
+![Recovered tracker on localhost port 8090 showing the retained request and status](docs/images/04-restored-tracker.png)
+
+The restored-copy screenshot supports the recorded recovery drill. By itself it does not prove every deployment or backup step; those steps are documented with their observed results above.
 
 See [the operational runbook](docs/runbook.md) for diagnosis and demonstration steps, and [the learning log](docs/learning-log.md) for the earlier exercises.
 
