@@ -1,139 +1,153 @@
 # Research IT Service Lab
 
-## First milestone
-Built a Docker image containing Nginx and a custom HTML page.
-Ran it locally at http://localhost:8081.
+A working IT request tracker deployed with Docker Compose or a local Kubernetes cluster. Researchers can submit software, storage, and support requests; an operator can filter the queue and change request status. SQLite keeps request data on persistent storage.
 
-## Operations practised
-- Viewed container logs.
-- Stopped the container and checked that the service became unavailable.
-- Started the container and checked that the page returned.
+This personal portfolio project focuses on deployment, storage, service health, troubleshooting, and recovery. It is a local, single-user demonstration using fictional data, not a production university service.
 
-## Key idea
-An image packages the application files.
-A container runs that image.
-Stopping a container does not delete it.
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser[Browser on laptop] --> Forward[Local port forwarding]
+    Forward --> Service[Kubernetes Service]
+    Service --> Pod[Python tracker Pod]
+    Pod --> PVC[PersistentVolumeClaim]
+    PVC --> DB[(SQLite database)]
+    DB --> Snapshot[SQLite online backup]
+    Snapshot --> Host[Verified host backup]
+```
+
+The application uses Python's standard library without external packages. Requests are stored using parameterized SQL, user content is HTML escaped, and forms include a CSRF token. The container runs as a non-root user. The Kubernetes deployment drops capabilities, disables service-account token mounting, and uses a read-only root filesystem with a writable data volume.
+
+## Application features
+
+- Create requests with title, requester, category, priority, and description.
+- View requests and filter by Open, In progress, or Resolved.
+- Update request status and view UTC creation/update times.
+- Validate input and retain requests across application restarts.
+- Separate liveness (`/healthz`) from database readiness (`/readyz`).
+
+## Prerequisites
+
+Windows PowerShell, Docker Desktop with Linux containers, Python 3.12 or newer for host tests and backup verification, and Git. For Kubernetes, enable Docker Desktop's **kind** provisioning with one node and select the `docker-desktop` context.
 
 ## Run with Docker Compose
 
-Start the service:
-```powershell
-docker compose up --detach --build
-```
+From the repository folder:
 
-Open http://localhost:8081.
-
-Check service status:
 ```powershell
+# Retire the earlier static-page Compose service if it exists.
+# --remove-orphans removes containers from this Compose project that
+# are absent from compose.yaml; it does not delete their volumes.
+docker compose up --detach --build --remove-orphans
 docker compose ps
+docker compose logs --tail 20 tracker
 ```
 
-View logs:
+Open http://localhost:8081. Create a fictional request, update its status, then recreate the container:
+
 ```powershell
-docker compose logs --tail 20 web
+docker compose up --detach --force-recreate
 ```
 
-Stop and remove the Compose container and network:
+Reload and verify the request remains. A changed form token after restart requires reloading the page before submitting an old form.
+
+Stop with `docker compose down`. Do not add `--volumes` unless you intend to delete this demo's stored database.
+
+## Run on local Kubernetes
+
+The new tracker is separate from the earlier Nginx exercise. Its resources are labeled `app=research-tracker`; earlier exercise resources use `research-web`.
+
 ```powershell
-docker compose down
+kubectl config current-context
+kubectl get nodes
+powershell -NoProfile -File scripts/deploy-local.ps1
+kubectl --context docker-desktop port-forward service/research-tracker 8083:80
 ```
 
-## Health check and troubleshooting
+Open http://localhost:8083. Leave port-forward running. The deployment script builds the image, imports it into the single Docker Desktop kind node, applies `k8s/tracker.yaml`, and waits for readiness. It checks the context and expected node before changing the cluster. If PowerShell blocks the script, inspect the script and consult the machine's policy; the commands can also be run individually.
 
-Docker checks the web page inside the container every 15 seconds.
-Three consecutive failures mark the container unhealthy.
+The local manifest uses `imagePullPolicy: Never`: the image must first be loaded into the kind node. It is not a cloud deployment manifest. A cloud deployment would need a registry image, authentication, TLS, and an external access design.
 
-Experiment:
-- Changed the health-check URL to a nonexistent page.
-- Docker reported unhealthy, although the homepage still worked.
-- Restored the correct URL and verified the status returned to healthy.
+A single replica and `Recreate` strategy deliberately avoid overlapping app versions writing the same SQLite database. Updates have downtime. This design does not demonstrate high availability.
 
-Lesson: An unhealthy status requires investigation. The health-check
-configuration itself can be incorrect.
+## Health and diagnostics
 
-## Persistent storage and recovery
-
-Mounted a Docker named volume at /usr/share/nginx/html/requests.
-
-Verified that:
-- The sample request file survived container removal and recreation.
-- The file could be backed up to the host.
-- A deleted file could be restored from that backup.
-
-This is a file-level recovery exercise using sample data.
-The backup is stored on the same laptop, so it does not protect
-against loss of the laptop.
-
-## Kubernetes deployment
-
-Runs on a single-node Docker Desktop Kubernetes cluster.
-
-Includes:
-- Deployment with one Nginx replica
-- Service for internal networking
-- ConfigMap containing the custom homepage
-- HTTP readiness and liveness probes
-- CPU and memory requests and limits
-
-Deploy:
 ```powershell
-kubectl apply -f k8s/content.yaml
-kubectl apply -f k8s/web.yaml
-kubectl rollout status deployment/research-web --timeout=180s
-kubectl port-forward service/research-web 8082:80
+kubectl get deployment,pods,service,pvc -l app=research-tracker
+kubectl logs deployment/research-tracker --tail=30
+kubectl describe pods -l app=research-tracker
+curl.exe http://localhost:8083/healthz
+curl.exe http://localhost:8083/readyz
 ```
 
-Open http://localhost:8082.
+Liveness reports whether the HTTP application can respond. Readiness also queries the database. A database failure returns HTTP 503 from readiness without deliberately crashing the process. Probes and logs are basic health visibility, not a metrics monitoring stack.
 
-Recovery test:
-Deleted the application Pod and verified that the Deployment
-created a replacement which reached 1/1 Running.
-Restarted port-forward and verified the custom page remained available.
+To test Pod replacement, first create a sample request, then delete the Pod:
 
-Limitations:
-This single-node lab does not demonstrate recovery from node failure
-or production high availability. Persistent storage and file recovery
-have so far been tested in Docker Compose, not Kubernetes.
+```powershell
+kubectl delete pod -l app=research-tracker
+kubectl rollout status deployment/research-tracker --timeout=180s
+```
 
-## Kubernetes persistent storage and recovery
+Restart port-forward and check the request remains. The new form token will require a page reload.
 
-Created a 1 GiB PersistentVolumeClaim and mounted it in the web Pod.
+## Database backup and recovery
 
-Verified:
-- The claim reached Bound status.
-- Sample request data survived Pod deletion and replacement.
-- Copied the stored file to a local backup.
-- Deleted the file and confirmed the URL returned 404.
-- Restored the backup and confirmed both requests returned.
+Use SQLite's online backup API rather than copying a database file while writes may be happening:
 
-Limitations:
-This is a file-level backup exercise using static sample data.
-The backup and cluster are on the same laptop.
-It does not demonstrate database backup or recovery from laptop failure.
+```powershell
+powershell -NoProfile -File scripts/backup.ps1 -Target compose
+# Or, for the Kubernetes tracker:
+powershell -NoProfile -File scripts/backup.ps1 -Target kubernetes
+```
 
-## Failed deployment and rollback
+The script creates a timestamped consistent database snapshot, copies it to `backups/` on the host, and checks its schema, integrity, and request count. Local backups are excluded from Git. Backups retained inside the volume need manual retention management in this lab.
 
-Tested an update using the nonexistent image nginx:lab-invalid-tag.
+For a safe recovery drill, restore a chosen backup into a NEW file:
 
-- The new Pod entered ImagePullBackOff.
-- Inspected Pod events and confirmed the image tag was not found.
-- The previous healthy Pod remained running.
-- Used kubectl rollout undo to restore the previous deployment.
-- Verified rollout success and one ready Pod.
-- Reapplied the saved YAML to confirm configuration alignment.
+```powershell
+python scripts/verify-backup.py backups/REPLACE-WITH-BACKUP-FILENAME.sqlite3
+python scripts/restore-copy.py backups/REPLACE-WITH-BACKUP-FILENAME.sqlite3 work/recovered.sqlite3
+$env:DB_PATH = (Join-Path $PWD 'work/recovered.sqlite3')
+$env:PORT = '8090'
+python app.py
+```
 
-## Deployment evidence
+Open http://localhost:8090 and check recovered requests and status. This runs an isolated restored copy and does not overwrite the live service. Press Ctrl+C when finished, then clear the overrides in that terminal:
 
-Single-node local Kubernetes cluster with a ready application
-and a bound persistent storage claim.
+```powershell
+Remove-Item Env:DB_PATH
+Remove-Item Env:PORT
+```
 
-![Kubernetes cluster and storage status](docs/images/01-cluster-and-storage.png)
+This is a manual recovery drill, not an automated failover system. The cluster and host backups are on the same laptop; a real service also needs off-device backups, retention, access controls, and recovery objectives.
 
-Custom homepage accessed through Kubernetes port-forwarding.
+## Automated checks
 
-![Application homepage](docs/images/02-kubernetes-homepage.png)
+```powershell
+python -m unittest discover -s tests -v
+```
 
-File recovery test: deleting the sample file returned HTTP 404.
-Restoring the local backup returned HTTP 200 with both records.
+Integration tests start a real local HTTP server against a temporary database and verify:
 
-![File backup and restoration test](docs/images/03-backup-and-restore.png)
+- Request creation, escaped user content, status changes, filtering, and restart initialization.
+- Invalid input, invalid form token, and missing request handling.
+- Consistent SQLite backup, recovery after deleting records, and integrity.
+- Liveness stays available when readiness detects a missing database table.
+
+## Evidence and verification status
+
+The screenshots below record the **earlier static Nginx infrastructure exercises**, not the new request tracker. They demonstrate the learning foundation and must not be presented as screenshots of database recovery.
+
+- [Healthy local cluster and persistent storage](docs/images/01-cluster-and-storage.png)
+- [Earlier static homepage](docs/images/02-kubernetes-homepage.png)
+- [Static file deletion and restoration](docs/images/03-backup-and-restore.png)
+
+The application integration tests have passed locally. The new container build, Kubernetes rollout, and database recovery demonstration require verification on Docker Desktop before this repository is described as fully validated. Add final tracker screenshots after those checks pass.
+
+See [the operational runbook](docs/runbook.md) for diagnosis and demonstration steps, and [the learning log](docs/learning-log.md) for the earlier exercises.
+
+## Scope and limitations
+
+No authentication, authorization, email delivery, public hosting, GPU/LLM serving, multi-node failover, or Prometheus/Grafana is implemented. Do not expose this standard-library HTTP server to the internet or enter real personal data. Kubernetes requests and limits are configured; resource-usage metrics have not been implemented. Earlier Nginx rollback observations do not imply zero-downtime updates for the new single-replica SQLite application.
