@@ -158,7 +158,11 @@ The `/version` endpoint passed the local HTTP integration tests. Four isolated P
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\test_release.ps1
 ```
 
-These checks mock Docker and Kubernetes; they verify script decisions rather than a live rollout. The end-to-end Kubernetes release-switch and rollback drill is pending execution and is not included in the verified results above.
+These checks mock Docker and Kubernetes and verify script decisions.
+
+A live Kubernetes update-and-rollback drill was completed on **4 December 2026**: `v1.0.0 → v1.0.1 → v1.0.0`. The release endpoint reported the selected version after every rollout, and the existing request and In progress status remained intact. Pre-update database snapshots passed host integrity verification. Rollback reused the original image without rebuilding it or restoring the database.
+
+The two builds used the same application code and database schema with different release identifiers. See the [release verification record](docs/release-verification.md) for image digests, commands, observed results, and availability limits.
 
 ## Operations and earlier exercises
 

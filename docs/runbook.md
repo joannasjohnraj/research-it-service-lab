@@ -65,7 +65,7 @@ Record the working image and its reported `/version` before a change. Build-once
 
 To investigate a failed image, inspect Pod Events. An unavailable local image with `imagePullPolicy: Never` yields `ErrImageNeverPull`. Activate the existing known-good release to recover; for versioned deployments, applying the legacy `v1` template directly would select a different image. Never delete the PVC to repair an image error.
 
-The new release-switch procedure has not yet been executed against the local cluster. Record actual results after completing it. Both releases in the drill must use the current compatible database schema; application rollback does not undo data changes or schema migrations.
+The compatible-build release-switch procedure was verified on 4 December 2026; see the [release verification record](release-verification.md). Both releases in the drill must use a compatible database schema; application rollback does not undo data changes or schema migrations.
 
 ## Backup decisions
 
