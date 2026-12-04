@@ -77,13 +77,35 @@ python scripts/render-monitoring.py --check
 
 The generated k8s/monitoring.json contains a ConfigMap, a metrics Service, a non-root Prometheus Deployment, and a local-only ClusterIP web Service. Kubernetes accepts this JSON resource list directly.
 
-The GitHub workflow checks both configurations and their alert rules with promtool, checks a synthetic metrics sample with promtool, runs the application tests, and tests the built application container. CI and live results should be distinguished: local application tests pass; the new Prometheus configuration and live scrape have not yet been verified.
+The GitHub workflow checks both configurations and their alert rules with promtool, checks a synthetic metrics sample with promtool, runs the application tests, and tests the built application container. The [CI run for commit 833fc4a](https://github.com/joannasjohnraj/research-it-service-lab/actions/runs/47362767464) passed all of these checks. Live Kubernetes results are recorded below.
 
 Configuration changes to an already-running monitoring Pod need an explicit restart after applying the regenerated resources:
 
 ```powershell
 kubectl --context docker-desktop rollout restart deployment/tracker-monitoring
 ```
+
+## Verified Kubernetes deployment
+
+Verified on 4 December 2026 with tracker release v1.1.0 and Prometheus v3.16.0:
+
+| Check | Observed result |
+| --- | --- |
+| Application rollout | Tracker v1.1.0 ready; existing request and In progress status retained |
+| Pre-update snapshot | One request; host database integrity check returned ok |
+| Direct metrics endpoint | tracker_database_ready 1; tracker_tickets with in_progress status 1 |
+| Monitoring rollout | tracker-monitoring Deployment successfully rolled out |
+| Target discovery and scrape | tracker target UP at research-tracker-metrics:8000/metrics |
+| Controlled client error | Requested missing-page, received 404, then queried the 4xx counter |
+| Prometheus query | One GET response with status_class 4xx collected and returned |
+
+The pre-update backup filename was tracker-20261204T151722272Z.sqlite3. Its database content is excluded from Git.
+
+![Tracker target UP in Prometheus](images/05-prometheus-target-up.png)
+
+![Prometheus query showing the deliberate client error](images/06-prometheus-client-error.png)
+
+The 404 exercise did not modify stored data. It checked the path from an application HTTP response, through metric instrumentation and scraping, to a Prometheus query. It was not a server-outage or database-failure drill. Alert rules passed configuration validation; deliberate firing and external notifications were not tested.
 
 ## Scope
 

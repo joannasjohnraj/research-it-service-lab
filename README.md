@@ -134,7 +134,9 @@ The tracker exposes Prometheus-format measurements at `/metrics`: HTTP response 
 
 Prometheus collects these measurements every 15 seconds. Optional local alert rules flag an unavailable target or unreadable database after one minute. Alerts appear in the Prometheus UI; external notifications are not configured.
 
-See the [monitoring guide](docs/monitoring.md) for deployment commands, queries, configuration validation, retention, and limitations. The metrics endpoint passed local integration tests. Prometheus configuration and end-to-end scraping still require the CI and live verification described there.
+See the [monitoring guide](docs/monitoring.md) for deployment commands, queries, configuration validation, retention, and limitations. The metrics endpoint passed local integration tests. Prometheus configuration, alert rules, metrics format, and container tests passed [CI for commit 833fc4a](https://github.com/joannasjohnraj/research-it-service-lab/actions/runs/47362767464). Live Kubernetes scraping was verified on **4 December 2026**: the tracker target was UP, the database was readable, and a deliberate HTTP 404 appeared in the client-error counter.
+
+![Prometheus successfully scraping the tracker metrics Service](docs/images/05-prometheus-target-up.png)
 
 ## Versioned local updates
 
