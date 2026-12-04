@@ -1,0 +1,181 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+        "name": "tracker-monitoring",
+        "labels": {
+          "app": "tracker-monitoring"
+        }
+      },
+      "data": {
+        "prometheus.yml": "global:\n  scrape_interval: 15s\n  scrape_timeout: 3s\n  evaluation_interval: 15s\nrule_files:\n  - /etc/prometheus/alerts.yml\nscrape_configs:\n  - job_name: tracker\n    metrics_path: /metrics\n    static_configs:\n      - targets: ['research-tracker-metrics:8000']\n",
+        "alerts.yml": "groups:\n  - name: tracker-availability\n    rules:\n      - alert: TrackerUnavailable\n        expr: up{job=\"tracker\"} == 0\n        for: 1m\n        labels:\n          severity: warning\n        annotations:\n          summary: Tracker scrape target is unavailable\n      - alert: TrackerDatabaseUnavailable\n        expr: tracker_database_ready{job=\"tracker\"} == 0\n        for: 1m\n        labels:\n          severity: warning\n        annotations:\n          summary: Tracker database cannot be read\n"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "research-tracker-metrics",
+        "labels": {
+          "app": "tracker-monitoring"
+        }
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "publishNotReadyAddresses": true,
+        "selector": {
+          "app": "research-tracker"
+        },
+        "ports": [
+          {
+            "name": "metrics",
+            "port": 8000,
+            "targetPort": 8000
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "tracker-monitoring",
+        "labels": {
+          "app": "tracker-monitoring"
+        }
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "tracker-monitoring"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "tracker-monitoring"
+            }
+          },
+          "spec": {
+            "automountServiceAccountToken": false,
+            "securityContext": {
+              "runAsNonRoot": true,
+              "runAsUser": 65534,
+              "runAsGroup": 65534,
+              "fsGroup": 65534,
+              "seccompProfile": {
+                "type": "RuntimeDefault"
+              }
+            },
+            "containers": [
+              {
+                "name": "prometheus",
+                "image": "prom/prometheus:v3.16.0",
+                "args": [
+                  "--config.file=/etc/prometheus/prometheus.yml",
+                  "--storage.tsdb.path=/prometheus",
+                  "--storage.tsdb.retention.time=6h",
+                  "--storage.tsdb.retention.size=128MB"
+                ],
+                "ports": [
+                  {
+                    "containerPort": 9090
+                  }
+                ],
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "readOnlyRootFilesystem": true,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  }
+                },
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "128Mi"
+                  },
+                  "limits": {
+                    "cpu": "500m",
+                    "memory": "256Mi"
+                  }
+                },
+                "volumeMounts": [
+                  {
+                    "name": "config",
+                    "mountPath": "/etc/prometheus",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "metrics-data",
+                    "mountPath": "/prometheus"
+                  }
+                ],
+                "readinessProbe": {
+                  "httpGet": {
+                    "path": "/-/ready",
+                    "port": 9090
+                  },
+                  "initialDelaySeconds": 5,
+                  "periodSeconds": 5
+                },
+                "livenessProbe": {
+                  "httpGet": {
+                    "path": "/-/healthy",
+                    "port": 9090
+                  },
+                  "initialDelaySeconds": 15,
+                  "periodSeconds": 15
+                }
+              }
+            ],
+            "volumes": [
+              {
+                "name": "config",
+                "configMap": {
+                  "name": "tracker-monitoring"
+                }
+              },
+              {
+                "name": "metrics-data",
+                "emptyDir": {
+                  "sizeLimit": "512Mi"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "tracker-monitoring",
+        "labels": {
+          "app": "tracker-monitoring"
+        }
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "selector": {
+          "app": "tracker-monitoring"
+        },
+        "ports": [
+          {
+            "name": "web",
+            "port": 9090,
+            "targetPort": 9090
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -20,5 +20,28 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.16.0
+    ports:
+      - "127.0.0.1:9090:9090"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=6h
+      - --storage.tsdb.retention.size=128MB
+    volumes:
+      - ./monitoring/prometheus.compose.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - monitoring-data:/prometheus
+    depends_on:
+      tracker:
+        condition: service_started
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
 volumes:
   tracker-data:
+  monitoring-data:

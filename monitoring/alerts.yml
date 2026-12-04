@@ -1,0 +1,17 @@
+groups:
+  - name: tracker-availability
+    rules:
+      - alert: TrackerUnavailable
+        expr: up{job="tracker"} == 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Tracker scrape target is unavailable
+      - alert: TrackerDatabaseUnavailable
+        expr: tracker_database_ready{job="tracker"} == 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Tracker database cannot be read

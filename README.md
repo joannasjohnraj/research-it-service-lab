@@ -18,7 +18,7 @@ The application handles fictional software installation, storage access, and tec
 | Application | Python 3.12 standard library, server-rendered HTML, SQLite |
 | Container deployment | Non-root Docker image and Docker Compose configuration |
 | Kubernetes | Deployment, Service, PersistentVolumeClaim, CPU and memory requests and limits |
-| Health checks | HTTP liveness endpoint and database-aware readiness endpoint |
+| Health and metrics | Liveness, database-aware readiness, bounded HTTP metrics, and optional Prometheus collection |
 | Recovery | Consistent SQLite snapshots, host backup verification, and restoration into a separate database |
 | Diagnostics | Application logs, Pod Events, and an operational troubleshooting runbook |
 
@@ -118,15 +118,23 @@ Verified on 1 December 2026 on Windows with Docker Desktop:
 | Database snapshot and host copy | One request backed up; integrity check returned ok |
 | Isolated database restoration | Request and In progress status recovered on port 8090 |
 
-Five automated HTTP/database integration tests passed locally. Run them with:
+Eight automated HTTP/database integration tests passed locally. Run them with:
 
 ```powershell
 python -m unittest discover -s tests -v
 ```
 
-The tests cover request creation, HTML escaping, status changes, filtering, validation, invalid form tokens, missing requests, database backup and restoration, release identity, and readiness failure when the database schema is unavailable.
+The tests cover request creation, HTML escaping, status changes, filtering, validation, invalid form tokens, missing requests, database backup and restoration, release identity, readiness failure when the database schema is unavailable, concurrent metric updates, metric privacy, and metrics availability during database failure.
 
 The `Tracker checks` GitHub Actions workflow runs these tests, validates Compose configuration, builds the container image, and runs the same integration tests inside that image as the non-root application user. A separate Windows job runs four mocked release-safety checks without using Docker or Kubernetes. The workflow runs on pushes and pull requests to `main`. The latest remote run status is shown by the badge above and in the repository's Actions tab.
+
+## Optional application monitoring
+
+The tracker exposes Prometheus-format measurements at `/metrics`: HTTP response counts, a response-preparation duration histogram, process uptime, database availability, and persisted ticket totals by status. Labels contain only bounded methods, status classes, and workflow states; ticket text and requester details are not exported. HTTP counters include probes and exclude `/metrics` scrapes.
+
+Prometheus collects these measurements every 15 seconds. Optional local alert rules flag an unavailable target or unreadable database after one minute. Alerts appear in the Prometheus UI; external notifications are not configured.
+
+See the [monitoring guide](docs/monitoring.md) for deployment commands, queries, configuration validation, retention, and limitations. The metrics endpoint passed local integration tests. Prometheus configuration and end-to-end scraping still require the CI and live verification described there.
 
 ## Versioned local updates
 
@@ -171,6 +179,6 @@ The two builds used the same application code and database schema with different
 
 ## Deployment scope
 
-This is a local, single-node demonstration using fictional data. It has no authentication or authorization and uses Python's standard-library HTTP server; it is not configured for public internet access. Health probes and logs are implemented, but a resource-metrics monitoring stack is not.
+This is a local, single-node demonstration using fictional data. It has no authentication or authorization and uses Python's standard-library HTTP server; it is not configured for public internet access. Health probes, logs, application metrics, and an optional Prometheus configuration are implemented. Host, node, GPU, and container CPU/memory usage metrics are not collected.
 
 Backups on the same laptop do not protect against loss of the device. Off-device backup retention, TLS, access controls, cloud image distribution, and a high-availability database design would be required for a production service.

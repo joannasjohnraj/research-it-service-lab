@@ -1,5 +1,8 @@
 """Research IT request tracker. Standard-library-only, local demo application."""
 import argparse
+from collections import Counter
+import threading
+import time
 from contextlib import contextmanager, closing
 import html
 import json
@@ -17,6 +20,74 @@ STATUSES = ('Open', 'In progress', 'Resolved')
 PRIORITIES = ('Normal', 'High')
 CSRF_TOKEN = secrets.token_urlsafe(32)
 APP_VERSION = os.environ.get('APP_VERSION', 'development')
+
+
+class Metrics:
+    """Bounded, process-local HTTP measurements. No user data or URL labels."""
+    BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0)
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.started = time.monotonic()
+        self.requests = Counter()
+        self.count = 0
+        self.seconds = 0.0
+        self.buckets = [0] * len(self.BUCKETS)
+
+    def observe(self, method, status, seconds):
+        method = method if method in ('GET', 'POST') else 'OTHER'
+        status_class = str(status // 100) + 'xx' if 100 <= status <= 599 else 'other'
+        with self.lock:
+            self.requests[(method, status_class)] += 1
+            self.count += 1
+            self.seconds += seconds
+            for i, limit in enumerate(self.BUCKETS):
+                if seconds <= limit:
+                    self.buckets[i] += 1
+
+    def render(self):
+        with self.lock:
+            requests = sorted(self.requests.items())
+            count, seconds, buckets = self.count, self.seconds, list(self.buckets)
+        lines = [
+            '# HELP tracker_http_requests_total HTTP responses, excluding metrics scrapes.',
+            '# TYPE tracker_http_requests_total counter',
+        ]
+        for (method, status), value in requests:
+            lines.append(f'tracker_http_requests_total{{method="{method}",status_class="{status}"}} {value}')
+        lines += [
+            '# HELP tracker_http_response_preparation_seconds Time from HTTP request handling to response headers, excluding metrics scrapes.',
+            '# TYPE tracker_http_response_preparation_seconds histogram',
+        ]
+        for limit, value in zip(self.BUCKETS, buckets):
+            lines.append(f'tracker_http_response_preparation_seconds_bucket{{le="{limit:g}"}} {value}')
+        lines += [
+            f'tracker_http_response_preparation_seconds_bucket{{le="+Inf"}} {count}',
+            f'tracker_http_response_preparation_seconds_sum {seconds:.9f}',
+            f'tracker_http_response_preparation_seconds_count {count}',
+            '# HELP tracker_uptime_seconds Application process uptime in seconds.',
+            '# TYPE tracker_uptime_seconds gauge',
+            f'tracker_uptime_seconds {time.monotonic() - self.started:.3f}',
+            '# HELP tracker_database_ready Whether the request table can be read.',
+            '# TYPE tracker_database_ready gauge',
+        ]
+        try:
+            # Read-only and bounded wait: a scrape must not create a missing DB.
+            with closing(sqlite3.connect(DB_PATH.resolve().as_uri() + '?mode=ro', uri=True, timeout=0.25)) as db:
+                rows = db.execute('SELECT status, COUNT(*) FROM requests GROUP BY status').fetchall()
+            counts = dict(rows)
+            lines += ['tracker_database_ready 1',
+                      '# HELP tracker_tickets Persisted IT requests by workflow status.',
+                      '# TYPE tracker_tickets gauge']
+            for status, label in zip(STATUSES, ('open', 'in_progress', 'resolved')):
+                lines.append(f'tracker_tickets{{status="{label}"}} {counts.get(status, 0)}')
+        except sqlite3.Error:
+            lines.append('tracker_database_ready 0')
+            # Omit ticket gauges during a DB failure instead of reporting false zeros.
+        return '\n'.join(lines) + '\n'
+
+
+METRICS = Metrics()
 
 
 @contextmanager
@@ -161,6 +232,16 @@ def page(status=''):
 class Handler(BaseHTTPRequestHandler):
     server_version = 'ResearchIT/1.0'
 
+    def handle_one_request(self):
+        self._request_started = time.monotonic()
+        return super().handle_one_request()
+
+    def send_response(self, code, message=None):
+        if getattr(self, 'path', '').split('?', 1)[0] != '/metrics':
+            elapsed = max(0.0, time.monotonic() - getattr(self, '_request_started', time.monotonic()))
+            METRICS.observe(getattr(self, 'command', 'OTHER'), code, elapsed)
+        super().send_response(code, message)
+
     def reply(self, status, body, content_type='text/html; charset=utf-8'):
         encoded = body.encode('utf-8')
         self.send_response(status)
@@ -175,7 +256,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         try:
-            if url.path == '/healthz':
+            if url.path == '/metrics':
+                self.reply(200, METRICS.render(), 'text/plain; version=0.0.4; charset=utf-8')
+            elif url.path == '/healthz':
                 self.reply(200, '{"status":"alive"}', 'application/json')
             elif url.path == '/version':
                 self.reply(200, json.dumps({'version': APP_VERSION}), 'application/json')

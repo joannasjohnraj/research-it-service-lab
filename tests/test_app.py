@@ -2,6 +2,7 @@
 from contextlib import closing
 import importlib.util
 import json
+from concurrent.futures import ThreadPoolExecutor
 import sqlite3
 import tempfile
 import threading
@@ -21,6 +22,7 @@ class TrackerTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         app.DB_PATH = Path(self.temp.name) / 'tracker.sqlite3'
         app.initialize()
+        app.METRICS = app.Metrics()
         self.server = app.ThreadingHTTPServer(('127.0.0.1', 0), app.Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -83,6 +85,50 @@ class TrackerTests(unittest.TestCase):
         self.assertIn('REQ-0001', self.get()[1])
         with app.connect() as db:
             self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
+
+    def test_metrics_count_responses_and_exclude_scrapes(self):
+        self.post('/requests', self.sample())
+        with self.assertRaises(HTTPError) as error:
+            self.get('/does-not-exist?private=query-value')
+        error.exception.close()
+        with urlopen(self.base + '/metrics', timeout=5) as response:
+            self.assertIn('version=0.0.4', response.headers['Content-Type'])
+            metrics = response.read().decode()
+        self.assertTrue(metrics.endswith('\n'))
+        self.assertIn('tracker_http_requests_total{method="POST",status_class="3xx"} 1', metrics)
+        self.assertIn('tracker_http_requests_total{method="GET",status_class="4xx"} 1', metrics)
+        self.assertIn('tracker_http_response_preparation_seconds_count 3', metrics)
+        self.assertIn('tracker_http_response_preparation_seconds_bucket{le="+Inf"} 3', metrics)
+        self.assertIn('tracker_database_ready 1', metrics)
+        self.assertIn('tracker_tickets{status="open"} 1', metrics)
+        for private in ['Demo researcher', 'query-value', 'does-not-exist', app.CSRF_TOKEN, 'alert(1)']:
+            self.assertNotIn(private, metrics)
+        again = self.get('/metrics')[1]
+        self.assertIn('tracker_http_response_preparation_seconds_count 3', again)
+
+    def test_metrics_remain_available_when_database_fails(self):
+        with app.connect() as db:
+            db.execute('DROP TABLE requests')
+        status, metrics = self.get('/metrics')
+        self.assertEqual(status, 200)
+        self.assertIn('tracker_database_ready 0', metrics)
+        self.assertNotIn('tracker_tickets{', metrics)
+        app.DB_PATH.unlink()
+        self.assertIn('tracker_database_ready 0', self.get('/metrics')[1])
+        self.assertFalse(app.DB_PATH.exists())
+
+    def test_concurrent_metric_updates_are_not_lost(self):
+        metrics = app.Metrics()
+        def record(_):
+            for unused in range(100):
+                metrics.observe('GET', 200, 0.02)
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(record, range(8)))
+        rendered = metrics.render()
+        self.assertIn('tracker_http_requests_total{method="GET",status_class="2xx"} 800', rendered)
+        self.assertIn('tracker_http_response_preparation_seconds_count 800', rendered)
+        self.assertIn('tracker_http_response_preparation_seconds_bucket{le="0.01"} 0', rendered)
+        self.assertIn('tracker_http_response_preparation_seconds_bucket{le="0.025"} 800', rendered)
 
     def test_release_identity(self):
         status, response = self.get('/version')
